@@ -639,6 +639,27 @@ export function createRenderer(rng) {
     ctx.restore();
   }
 
+  function drawEntityTag(ctx, x, y, label, borderColor = 'rgba(255, 209, 102, 0.72)') {
+    ctx.save();
+    ctx.font = '800 10px "Trebuchet MS", "Segoe UI", sans-serif';
+    const textW = ctx.measureText(label).width;
+    const padX = 7;
+    const pillW = textW + padX * 2;
+    const pillH = 16;
+    ctx.fillStyle = 'rgba(12, 13, 30, 0.8)';
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(x - pillW * 0.5, y - pillH * 0.5, pillW, pillH, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fff5df';
+    ctx.fillText(label, x, y + 0.5);
+    ctx.restore();
+  }
+
   function drawEnemy(ctx, e, time) {
     ctx.save();
     const flash = e.hitFlash > 0.15;
@@ -742,6 +763,9 @@ export function createRenderer(rng) {
       ctx.arc(-8, -8, 2.8, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+      if (e.showTag) {
+        drawEntityTag(ctx, e.x + 62, e.y - 50, 'PAPER DRAGON', 'rgba(82, 227, 168, 0.82)');
+      }
       return;
     }
 
@@ -916,6 +940,14 @@ export function createRenderer(rng) {
     }
 
     ctx.restore();
+    if (e.showTag) {
+      const meta = e.kind === 'lantern'
+        ? { text: 'LANTERN BOMBER', col: 'rgba(255, 132, 86, 0.82)', dy: 48 }
+        : e.kind === 'kitsune'
+          ? { text: 'KITSUNE', col: 'rgba(114, 243, 255, 0.82)', dy: 38 }
+          : { text: 'ONI MASK', col: 'rgba(255, 209, 102, 0.82)', dy: 44 };
+      drawEntityTag(ctx, e.x, e.y + meta.dy, meta.text, meta.col);
+    }
   }
 
   function drawRaijinBoss(ctx, boss, time) {
@@ -1134,6 +1166,7 @@ export function createRenderer(rng) {
     ctx.fill();
 
     ctx.restore();
+    drawEntityTag(ctx, boss.x, boss.y + 100, 'RAIJIN CORE', 'rgba(114, 243, 255, 0.88)');
     ctx.restore();
   }
 
@@ -1434,7 +1467,7 @@ export function createRenderer(rng) {
       ctx.restore();
     }
 
-    // 5. Floating Arcade Score & Chain Pops
+    // 5. Floating Arcade Score, Damage, Graze & Chain Pops
     for (const pop of vfx.popups) {
       const ratio = Math.max(0, pop.life / pop.maxLife);
       const popIn = Math.min(1, (1 - ratio) * 7 + 0.55);
@@ -1445,8 +1478,10 @@ export function createRenderer(rng) {
       ctx.scale(pop.scale * popIn, pop.scale * popIn);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = '900 22px "Trebuchet MS", "Segoe UI", sans-serif';
-      ctx.lineWidth = 5;
+      ctx.font = pop.compact
+        ? '900 16px "Trebuchet MS", "Segoe UI", sans-serif'
+        : '900 22px "Trebuchet MS", "Segoe UI", sans-serif';
+      ctx.lineWidth = pop.compact ? 4 : 5;
       ctx.strokeStyle = pop.stroke;
       ctx.strokeText(pop.text, 0, 0);
       ctx.fillStyle = pop.color;

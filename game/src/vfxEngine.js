@@ -293,8 +293,19 @@ export function createVfxEngine(rng) {
       color: opts.color || '#ffd166',
       stroke: opts.stroke || '#140d1b',
       scale: opts.scale || 1,
+      compact: Boolean(opts.compact),
       life: opts.life || 1.05,
       maxLife: opts.life || 1.05,
+    });
+  }
+
+  function spawnCombatPop(x, y, text, color = '#fff7d6', scale = 0.86) {
+    spawnPopup(x, y, text, {
+      color,
+      scale,
+      vy: -38,
+      life: 0.78,
+      compact: true,
     });
   }
 
@@ -503,6 +514,7 @@ export function createVfxEngine(rng) {
     spawnHanabiBurst,
     spawnHitSparks,
     spawnPopup,
+    spawnCombatPop,
     spawnPickups,
     addRibbon,
     update,

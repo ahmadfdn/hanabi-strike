@@ -249,6 +249,53 @@ function drawBottomLeftCorner(ctx, state) {
   ctx.restore();
 }
 
+function drawControlStrip(ctx, state) {
+  if (state.mode !== 'playing') return;
+  const x = 290;
+  const w = W - x - 18;
+  const h = 24;
+  const y = H - 40;
+  const seedTag = state.seedLabel || 'SEED 07';
+  const line = `WASD MOVE  ·  MOUSE AIM/FIRE  ·  SPACE HANABI BURST  ·  SHIFT GRAZE DASH  ·  P PAUSE  ·  R RESTART  ·  ${seedTag}`;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(12, 13, 30, 0.72)';
+  ctx.strokeStyle = 'rgba(255, 209, 102, 0.38)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.font = '700 11px "Trebuchet MS", "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#e8d8f4';
+  ctx.fillText(line, x + w * 0.5, y + h * 0.5 + 0.5);
+  ctx.restore();
+}
+
+function drawPauseBanner(ctx) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(12, 11, 28, 0.82)';
+  ctx.strokeStyle = '#ffd166';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.roundRect(W * 0.5 - 150, H * 0.5 - 46, 300, 92, 16);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '900 30px "Trebuchet MS", "Segoe UI", sans-serif';
+  ctx.fillStyle = '#ffd166';
+  ctx.fillText('PAUSED', W * 0.5, H * 0.5 - 10);
+  ctx.font = '700 13px "Trebuchet MS", "Segoe UI", sans-serif';
+  ctx.fillStyle = '#e8dcf5';
+  ctx.fillText('PRESS [P] TO RESUME  ·  [R] RESTART', W * 0.5, H * 0.5 + 22);
+  ctx.restore();
+}
+
 function drawTitleOverlay(ctx, state) {
   const pulse = 0.85 + 0.15 * Math.sin(state.time * 4.5);
   ctx.save();
@@ -302,30 +349,121 @@ function drawTitleOverlay(ctx, state) {
   ctx.restore();
 }
 
+function drawWaveSparkline(ctx, x, y, w, h, waveScores) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(11, 10, 26, 0.86)';
+  ctx.strokeStyle = 'rgba(255, 209, 102, 0.36)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 11);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = '800 11px "Trebuchet MS", "Segoe UI", sans-serif';
+  ctx.fillStyle = '#f5c78e';
+  ctx.fillText('SCORE PER WAVE', x + 12, y + 18);
+
+  const values = waveScores && waveScores.length > 0 ? waveScores.slice(0, 8) : [0];
+  const maxVal = Math.max(20000, ...values);
+  const peakIdx = values.reduce((best, val, idx) => (val > values[best] ? idx : best), 0);
+
+  ctx.textAlign = 'right';
+  ctx.font = '800 10px "Trebuchet MS", "Segoe UI", sans-serif';
+  ctx.fillStyle = '#ffd166';
+  ctx.fillText(`PEAK W${peakIdx + 1}: ${(values[peakIdx] / 1000).toFixed(1)}K`, x + w - 12, y + 18);
+
+  const plotX = x + 32;
+  const plotY = y + 36;
+  const plotW = w - 46;
+  const plotH = h - 66;
+
+  ctx.strokeStyle = 'rgba(255, 209, 102, 0.14)';
+  ctx.lineWidth = 1;
+  ctx.font = '700 9px "Trebuchet MS", "Segoe UI", sans-serif';
+  ctx.textAlign = 'right';
+  for (let row = 0; row <= 2; row++) {
+    const gy = plotY + (plotH * row) / 2;
+    ctx.beginPath();
+    ctx.moveTo(plotX, gy);
+    ctx.lineTo(plotX + plotW, gy);
+    ctx.stroke();
+    const tickVal = Math.round(((2 - row) / 2) * (maxVal / 1000));
+    ctx.fillStyle = '#998ab8';
+    ctx.fillText(`${tickVal}k`, plotX - 5, gy);
+  }
+
+  const pts = values.map((val, idx) => {
+    const t = values.length === 1 ? 0.5 : idx / (values.length - 1);
+    return {
+      px: plotX + t * plotW,
+      py: plotY + plotH - (Math.max(0, val) / maxVal) * plotH,
+      label: `W${idx + 1}`,
+      isPeak: idx === peakIdx,
+    };
+  });
+
+  if (pts.length >= 2) {
+    const areaGrad = ctx.createLinearGradient(0, plotY, 0, plotY + plotH);
+    areaGrad.addColorStop(0, 'rgba(255, 209, 102, 0.36)');
+    areaGrad.addColorStop(1, 'rgba(239, 35, 60, 0.04)');
+    ctx.fillStyle = areaGrad;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].px, plotY + plotH);
+    for (const p of pts) ctx.lineTo(p.px, p.py);
+    ctx.lineTo(pts[pts.length - 1].px, plotY + plotH);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = '#ffd166';
+    ctx.lineWidth = 2.6;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(pts[0].px, pts[0].py);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].px, pts[i].py);
+    ctx.stroke();
+  }
+
+  ctx.textAlign = 'center';
+  ctx.font = '700 9px "Trebuchet MS", "Segoe UI", sans-serif';
+  for (const p of pts) {
+    ctx.fillStyle = p.isPeak ? '#72f3ff' : '#ffd166';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(p.px, p.py, p.isPeak ? 4.4 : 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = p.isPeak ? '#ffd166' : '#b7a8d4';
+    ctx.fillText(p.label, p.px, plotY + plotH + 14);
+  }
+  ctx.restore();
+}
+
 function drawGameOverCard(ctx, state) {
   const { score, scoreSystem } = state;
-  // Floating stylish arcade cabinet card (~42% width = 540px, positioned center-right)
-  const cardW = 540;
-  const cardH = 528;
-  const cardX = 678;
-  const cardY = 98;
+  // Enriched v2 Game Over lacquer-and-gold card (~48% width = 616px) keeping left ~48% battleground luminous
+  const cardW = 616;
+  const cardH = 576;
+  const cardX = 638;
+  const cardY = 76;
 
   ctx.save();
-  // Subtle dramatic vignette leaving left glowing battleground vibrant & visible
   const vig = ctx.createLinearGradient(0, 0, W, 0);
-  vig.addColorStop(0, 'rgba(10, 10, 24, 0.14)');
-  vig.addColorStop(0.55, 'rgba(10, 10, 24, 0.34)');
-  vig.addColorStop(1, 'rgba(10, 10, 24, 0.52)');
+  vig.addColorStop(0, 'rgba(10, 10, 24, 0.1)');
+  vig.addColorStop(0.5, 'rgba(10, 10, 24, 0.28)');
+  vig.addColorStop(1, 'rgba(10, 10, 24, 0.5)');
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, W, H);
 
-  // Drop shadow & ornate dark lacquer cabinet card
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.68)';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
   ctx.shadowBlur = 32;
   ctx.shadowOffsetY = 14;
   const bg = ctx.createLinearGradient(cardX, cardY, cardX, cardY + cardH);
   bg.addColorStop(0, 'rgba(20, 16, 44, 0.95)');
-  bg.addColorStop(1, 'rgba(12, 11, 28, 0.96)');
+  bg.addColorStop(1, 'rgba(12, 11, 28, 0.97)');
   ctx.fillStyle = bg;
   ctx.beginPath();
   ctx.roundRect(cardX, cardY, cardW, cardH, 20);
@@ -333,156 +471,205 @@ function drawGameOverCard(ctx, state) {
   ctx.shadowBlur = 0;
   ctx.shadowOffsetY = 0;
 
-  // Gold outer frame & inner crimson trim
   ctx.strokeStyle = '#ffd166';
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.roundRect(cardX, cardY, cardW, cardH, 20);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(239, 35, 60, 0.58)';
+  ctx.strokeStyle = 'rgba(239, 35, 60, 0.55)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.roundRect(cardX + 8, cardY + 8, cardW - 16, cardH - 16, 14);
   ctx.stroke();
 
-  // Vermilion top ribbon accent
+  const innerX = cardX + 20;
+  const innerW = cardW - 40;
+  const cx = cardX + cardW * 0.5;
+
+  // 1. Header Ribbon: GAME OVER + gleaming brass RANK A badge
   ctx.fillStyle = '#c81d34';
   ctx.beginPath();
-  ctx.roundRect(cardX + 18, cardY + 16, cardW - 36, 62, 12);
+  ctx.roundRect(innerX, cardY + 16, innerW, 56, 12);
   ctx.fill();
 
-  const cx = cardX + cardW * 0.5;
-  ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-
-  // Prominent GAME OVER header
-  ctx.font = '900 40px "Trebuchet MS", "Segoe UI", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.font = '900 36px "Trebuchet MS", "Segoe UI", sans-serif';
   ctx.lineWidth = 5;
   ctx.strokeStyle = INK;
-  ctx.strokeText('GAME OVER', cx, cardY + 48);
-  const goGrad = ctx.createLinearGradient(0, cardY + 26, 0, cardY + 68);
+  ctx.strokeText('GAME OVER', innerX + 20, cardY + 45);
+  const goGrad = ctx.createLinearGradient(0, cardY + 24, 0, cardY + 64);
   goGrad.addColorStop(0, '#fff9e6');
   goGrad.addColorStop(1, '#ffd166');
   ctx.fillStyle = goGrad;
-  ctx.fillText('GAME OVER', cx, cardY + 48);
+  ctx.fillText('GAME OVER', innerX + 20, cardY + 45);
 
-  // Prominent FINAL SCORE banner
-  ctx.fillStyle = 'rgba(255, 209, 102, 0.1)';
-  ctx.strokeStyle = 'rgba(255, 209, 102, 0.48)';
-  ctx.lineWidth = 1.6;
+  // Gleaming Brass RANK Badge on right of header ribbon
+  const rankLetter = scoreSystem.getRank();
+  const badgeW = 114;
+  const badgeH = 38;
+  const badgeX = innerX + innerW - badgeW - 12;
+  const badgeY = cardY + 25;
+  const brass = ctx.createLinearGradient(badgeX, badgeY, badgeX, badgeY + badgeH);
+  brass.addColorStop(0, '#fff2b2');
+  brass.addColorStop(0.5, '#e8b04b');
+  brass.addColorStop(1, '#9f6a1c');
+  ctx.fillStyle = brass;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2.4;
   ctx.beginPath();
-  ctx.roundRect(cardX + 26, cardY + 94, cardW - 52, 74, 12);
+  ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 10);
+  ctx.fill();
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.font = '900 18px "Trebuchet MS", "Segoe UI", sans-serif';
+  ctx.fillStyle = INK;
+  ctx.fillText(`RANK ${rankLetter}`, badgeX + badgeW * 0.5, badgeY + badgeH * 0.5 + 0.5);
+
+  // 2. FINAL SCORE + Compact Inline Run Telemetry
+  const scoreBoxY = cardY + 82;
+  ctx.fillStyle = 'rgba(255, 209, 102, 0.1)';
+  ctx.strokeStyle = 'rgba(255, 209, 102, 0.45)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(innerX, scoreBoxY, innerW, 80, 12);
   ctx.fill();
   ctx.stroke();
 
-  ctx.font = '800 12px "Trebuchet MS", "Segoe UI", sans-serif';
-  ctx.fillStyle = '#f5c78e';
-  ctx.fillText('HANABI STRIKE · FESTIVAL RUN COMPLETE', cx, cardY + 112);
-
-  ctx.font = '900 35px "Trebuchet MS", "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.font = '900 34px "Trebuchet MS", "Segoe UI", sans-serif';
   ctx.lineWidth = 4;
   ctx.strokeStyle = INK;
   const finalStr = `FINAL SCORE: ${formatScore(score.score)}`;
-  ctx.strokeText(finalStr, cx, cardY + 145);
+  ctx.strokeText(finalStr, cx, scoreBoxY + 29);
   ctx.fillStyle = '#ffd166';
-  ctx.fillText(finalStr, cx, cardY + 145);
+  ctx.fillText(finalStr, cx, scoreBoxY + 29);
 
-  // Two side-by-side stat pills: WAVE REACHED & MAX CHAIN
-  const pillY = cardY + 182;
-  const pillH = 42;
-  const halfW = (cardW - 64) * 0.5;
-  const leftPillX = cardX + 26;
-  const rightPillX = leftPillX + halfW + 12;
+  ctx.font = '800 13px "Trebuchet MS", "Segoe UI", sans-serif';
+  ctx.fillStyle = '#72f3ff';
+  const statLine = `WAVE REACHED: ${String(score.waveReached).padStart(2, '0')}   ·   MAX CHAIN: ×${score.maxChain}   ·   GRAZES: ${score.grazeCount}`;
+  ctx.fillText(statLine, cx, scoreBoxY + 60);
 
-  for (const pill of [
-    { x: leftPillX, text: `WAVE REACHED: ${String(score.waveReached).padStart(2, '0')}`, col: '#72f3ff' },
-    { x: rightPillX, text: `MAX CHAIN: ×${score.maxChain}`, col: '#ff8c42' },
-  ]) {
-    ctx.fillStyle = 'rgba(34, 26, 66, 0.9)';
-    ctx.strokeStyle = 'rgba(255, 209, 102, 0.42)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.roundRect(pill.x, pillY, halfW, pillH, 10);
-    ctx.fill();
-    ctx.stroke();
-    ctx.font = '900 16px "Trebuchet MS", "Segoe UI", sans-serif';
-    ctx.fillStyle = pill.col;
-    ctx.fillText(pill.text, pill.x + halfW * 0.5, pillY + pillH * 0.5);
-  }
-
-  // Compact 5-row ARCADE HIGH SCORES table
-  const tableX = cardX + 26;
-  const tableY = cardY + 238;
-  const tableW = cardW - 52;
-  const tableH = 202;
-
-  ctx.fillStyle = 'rgba(11, 10, 26, 0.85)';
-  ctx.strokeStyle = 'rgba(255, 209, 102, 0.35)';
-  ctx.lineWidth = 1.5;
+  // 3. 1-Line Failure Autopsy Banner
+  const autopsyY = cardY + 172;
+  ctx.fillStyle = 'rgba(130, 20, 44, 0.42)';
+  ctx.strokeStyle = 'rgba(255, 118, 92, 0.65)';
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
-  ctx.roundRect(tableX, tableY, tableW, tableH, 12);
+  ctx.roundRect(innerX, autopsyY, innerW, 34, 8);
   ctx.fill();
   ctx.stroke();
 
-  ctx.font = '800 13px "Trebuchet MS", "Segoe UI", sans-serif';
+  const cause = score.causeOfDeath || {
+    label: `OVERWHELMED ON WAVE ${String(score.waveReached).padStart(2, '0')}`,
+    tip: 'SAVE HANABI BURST FOR DENSE CURTAINS',
+  };
+  ctx.font = '800 11.5px "Trebuchet MS", "Segoe UI", sans-serif';
+  ctx.fillStyle = '#ffe5c8';
+  ctx.fillText(`CAUSE: ${cause.label} — ${cause.tip}`, cx, autopsyY + 17.5);
+
+  // 4. Side-by-Side Analytics: SCORE PER WAVE Sparkline + 5-Row ARCADE HIGH SCORES
+  const rowY = cardY + 216;
+  const rowH = 204;
+  const sparkW = 248;
+  const tableX = innerX + sparkW + 12;
+  const tableW = innerW - sparkW - 12;
+
+  drawWaveSparkline(ctx, innerX, rowY, sparkW, rowH, score.waveScores);
+
+  ctx.fillStyle = 'rgba(11, 10, 26, 0.86)';
+  ctx.strokeStyle = 'rgba(255, 209, 102, 0.36)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.roundRect(tableX, rowY, tableW, rowH, 11);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.font = '800 11px "Trebuchet MS", "Segoe UI", sans-serif';
   ctx.fillStyle = '#f5c78e';
-  ctx.fillText('ARCADE HIGH SCORES', cx, tableY + 20);
+  ctx.fillText('ARCADE HIGH SCORES', tableX + tableW * 0.5, rowY + 18);
 
   const rows = scoreSystem.getLeaderboardRows();
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
-    const ry = tableY + 40 + i * 31;
+    const ry = rowY + 42 + i * 31;
     if (row.isPlayer) {
-      ctx.fillStyle = 'rgba(255, 209, 102, 0.2)';
+      ctx.fillStyle = 'rgba(255, 209, 102, 0.22)';
       ctx.beginPath();
-      ctx.roundRect(tableX + 10, ry - 12, tableW - 20, 26, 7);
+      ctx.roundRect(tableX + 8, ry - 12, tableW - 16, 25, 6);
       ctx.fill();
     }
     ctx.font = row.isPlayer
-      ? '900 16px "Trebuchet MS", "Segoe UI", sans-serif'
-      : '700 15px "Trebuchet MS", "Segoe UI", sans-serif';
+      ? '900 14px "Trebuchet MS", "Segoe UI", sans-serif'
+      : '700 13px "Trebuchet MS", "Segoe UI", sans-serif';
     ctx.fillStyle = row.isPlayer ? '#ffd166' : '#e6dcf5';
     ctx.textAlign = 'left';
-    ctx.fillText(`${i + 1}.  ${row.tag}`, tableX + 24, ry + 1);
+    ctx.fillText(`${i + 1}. ${row.tag}`, tableX + 16, ry + 0.5);
 
     ctx.textAlign = 'center';
     ctx.fillStyle = row.isPlayer ? '#72f3ff' : '#a89ac4';
-    ctx.fillText(`WAVE ${String(row.wave).padStart(2, '0')}`, cx + 10, ry + 1);
+    ctx.fillText(`W${String(row.wave).padStart(2, '0')}`, tableX + tableW * 0.52, ry + 0.5);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = row.isPlayer ? '#fff7d6' : '#f2e8ff';
-    ctx.fillText(formatScore(row.score), tableX + tableW - 24, ry + 1);
+    ctx.fillText(formatScore(row.score), tableX + tableW - 16, ry + 0.5);
   }
 
-  // Bottom action buttons: PLAY AGAIN [ENTER] & INSERT CREDIT [C]
-  const btnY = cardY + 456;
-  const btnH = 44;
-  const btnW = (cardW - 64) * 0.5;
+  // 5. 3 Crisp Mini Run Medals Strip
+  const medalY = cardY + 432;
+  const medalH = 40;
+  const medals = scoreSystem.getRunMedals();
+  const medalGap = 10;
+  const medalW = (innerW - medalGap * 2) / 3;
+  medals.forEach((m, idx) => {
+    const mx = innerX + idx * (medalW + medalGap);
+    ctx.fillStyle = 'rgba(30, 22, 58, 0.92)';
+    ctx.strokeStyle = m.accent;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(mx, medalY, medalW, medalH, 10);
+    ctx.fill();
+    ctx.stroke();
 
-  // PLAY AGAIN [ENTER]
+    ctx.textAlign = 'center';
+    ctx.font = '900 13px "Trebuchet MS", "Segoe UI", sans-serif';
+    ctx.fillStyle = m.accent;
+    ctx.fillText(`${m.icon}  ${m.label}`, mx + medalW * 0.5, medalY + medalH * 0.5 + 0.5);
+  });
+
+  // 6. Bottom Action Buttons: PLAY AGAIN [ENTER] & INSERT CREDIT [C]
+  const btnY = cardY + 486;
+  const btnH = 44;
+  const btnW = (innerW - 12) * 0.5;
+  const rightBtnX = innerX + btnW + 12;
+
   ctx.fillStyle = '#ef233c';
   ctx.strokeStyle = '#ffd166';
   ctx.lineWidth = 2.2;
   ctx.beginPath();
-  ctx.roundRect(leftPillX, btnY, btnW, btnH, 12);
+  ctx.roundRect(innerX, btnY, btnW, btnH, 12);
   ctx.fill();
   ctx.stroke();
   ctx.textAlign = 'center';
   ctx.font = '900 15px "Trebuchet MS", "Segoe UI", sans-serif';
   ctx.fillStyle = '#fffdf5';
-  ctx.fillText('PLAY AGAIN [ENTER]', leftPillX + btnW * 0.5, btnY + btnH * 0.5);
+  ctx.fillText('PLAY AGAIN [ENTER]', innerX + btnW * 0.5, btnY + btnH * 0.5 + 0.5);
 
-  // INSERT CREDIT [C]
   ctx.fillStyle = 'rgba(34, 28, 68, 0.95)';
   ctx.strokeStyle = '#72f3ff';
   ctx.lineWidth = 2.2;
   ctx.beginPath();
-  ctx.roundRect(rightPillX, btnY, btnW, btnH, 12);
+  ctx.roundRect(rightBtnX, btnY, btnW, btnH, 12);
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = '#72f3ff';
-  ctx.fillText('INSERT CREDIT [C]', rightPillX + btnW * 0.5, btnY + btnH * 0.5);
+  ctx.fillText('INSERT CREDIT [C]', rightBtnX + btnW * 0.5, btnY + btnH * 0.5 + 0.5);
+
+  ctx.font = '700 10.5px "Trebuchet MS", "Segoe UI", sans-serif';
+  ctx.fillStyle = '#a89ac4';
+  ctx.fillText('PRESS [ENTER] FOR NEW RUN  ·  [C] INSERT CREDIT TO CONTINUE WAVE 08', cx, cardY + 550);
 
   ctx.restore();
 }
@@ -490,10 +677,13 @@ function drawGameOverCard(ctx, state) {
 export function drawArcadeHud(ctx, state) {
   drawTopBar(ctx, state);
   drawBottomLeftCorner(ctx, state);
+  drawControlStrip(ctx, state);
 
   if (state.mode === 'title') {
     drawTitleOverlay(ctx, state);
   } else if (state.mode === 'gameover') {
     drawGameOverCard(ctx, state);
+  } else if (state.paused) {
+    drawPauseBanner(ctx);
   }
 }

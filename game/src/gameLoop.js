@@ -47,6 +47,7 @@ export function bootHanabiStrike() {
     right: false,
     fire: false,
     burstPressed: false,
+    dashPressed: false,
     mouseDown: false,
     mouseActive: false,
     mouseX: 820,
@@ -56,6 +57,8 @@ export function bootHanabiStrike() {
 
   const state = {
     mode: 'title', // 'title' | 'playing' | 'gameover'
+    paused: false,
+    seedLabel: 'SEED 07',
     time: 0,
     frame: 0,
     ambientFireworkTimer: 0.9,
@@ -73,6 +76,7 @@ export function bootHanabiStrike() {
 
   function startNewRun(keepCredits = false) {
     state.mode = 'playing';
+    state.paused = false;
     state.enemies.length = 0;
     state.playerBullets.length = 0;
     state.enemyBullets.length = 0;
@@ -143,6 +147,10 @@ export function bootHanabiStrike() {
     e.hp -= dmg;
     e.hitFlash = 1;
     vfx.spawnHitSparks(e.x, e.y, '#ffd166', fromBurst ? 10 : 5);
+    if (fromBurst || dmg >= 14) {
+      const displayDmg = Math.round(dmg * (fromBurst ? 4.4 : 18));
+      vfx.spawnCombatPop(e.x + 12, e.y - 24, fromBurst ? `CRIT -${displayDmg}` : `-${displayDmg}`, fromBurst ? '#ffdd57' : '#fff5e4', fromBurst ? 0.94 : 0.78);
+    }
 
     if (e.hp <= 0) {
       state.enemies.splice(index, 1);
@@ -191,10 +199,14 @@ export function bootHanabiStrike() {
     vfx.spawnHitSparks(hitX, hitY, isCoreHit ? '#72f3ff' : '#ffd166', isCoreHit ? 9 : 5);
     scoreSystem.addScore(isCoreHit ? 35 : 20, false);
     striker.addBurstCharge(1.2);
+    if (isCoreHit && state.frame % 14 === 0) {
+      vfx.spawnCombatPop(hitX - 18, hitY - 22, 'WEAK SPOT ×3', '#72f3ff', 0.92);
+    }
     audio.playHit(true);
 
     if (boss.hp <= 0) {
       boss.alive = false;
+      scoreSystem.recordBossKill();
       state.enemyBullets.length = 0;
       const res = scoreSystem.addScore(3200, true);
       vfx.spawnHanabiBurst(boss.x, boss.y, 380, 'cyanGold');
@@ -210,9 +222,15 @@ export function bootHanabiStrike() {
     }
   }
 
-  function handlePlayerDamage() {
+  function handlePlayerDamage(causeLabel, causeTip) {
     const p = striker.player;
     if (!p.alive || p.invulnTimer > 0) return;
+
+    const waveTag = `WAVE ${String(waveDirector.state.waveNumber).padStart(2, '0')}`;
+    scoreSystem.setCauseOfDeath(
+      causeLabel || `CLIPPED BY FESTIVAL BARRAGE (${waveTag})`,
+      causeTip || 'SHIFT GRAZE DASH THROUGH CYAN GAPS',
+    );
 
     vfx.spawnFireworkBloom(p.x, p.y, {
       palette: 'crimsonGold',
@@ -275,6 +293,7 @@ export function bootHanabiStrike() {
     }
 
     // Playing mode
+    if (state.paused) return;
     scoreSystem.update(dt);
     if (vfx.screen.hitstop > 0) {
       vfx.update(dt, striker.player, null);
@@ -284,6 +303,15 @@ export function bootHanabiStrike() {
     if (input.burstPressed) {
       input.burstPressed = false;
       executeHanabiBurst();
+    }
+
+    if (input.dashPressed) {
+      input.dashPressed = false;
+      if (striker.triggerGrazeDash(input)) {
+        vfx.spawnHitSparks(striker.player.x, striker.player.y, '#72f3ff', 10);
+        vfx.spawnCombatPop(striker.player.x, striker.player.y - 26, 'GRAZE DASH', '#72f3ff', 0.84);
+        audio.playPickup(scoreSystem.state.chain + 2);
+      }
     }
 
     striker.update(dt, input, state.playerBullets, scoreSystem.state, audio);
@@ -378,7 +406,7 @@ export function bootHanabiStrike() {
       updateRaijinBoss(state.boss, dt, striker.player, state.enemyBullets, vfx, audio);
     }
 
-    // Update enemy bullets & collision with player
+    // Update enemy bullets, real Graze detection (+50), & collision with player
     const p = striker.player;
     for (let i = state.enemyBullets.length - 1; i >= 0; i--) {
       const b = state.enemyBullets[i];
@@ -389,9 +417,38 @@ export function bootHanabiStrike() {
         state.enemyBullets.splice(i, 1);
         continue;
       }
-      if (p.alive && Math.hypot(b.x - p.x, b.y - p.y) <= p.radius + b.radius * 0.65) {
-        state.enemyBullets.splice(i, 1);
-        handlePlayerDamage();
+      if (p.alive) {
+        const dist = Math.hypot(b.x - p.x, b.y - p.y);
+        const hitDist = p.radius + b.radius * 0.65;
+        if (dist <= hitDist) {
+          state.enemyBullets.splice(i, 1);
+          const waveTag = `WAVE ${String(waveDirector.state.waveNumber).padStart(2, '0')}`;
+          const isRaijin = state.boss && state.boss.alive;
+          handlePlayerDamage(
+            isRaijin ? `CLIPPED BY RAIJIN THUNDER ARC (${waveTag})` : `STRUCK BY EMBER VOLLEY (${waveTag})`,
+            'DASH THROUGH CYAN GAPS',
+          );
+          continue;
+        }
+        if (!b.grazed && dist <= hitDist + 28) {
+          b.grazed = true;
+          const bonus = scoreSystem.recordGraze(50);
+          striker.addBurstCharge(2.5);
+          vfx.spawnHitSparks((p.x + b.x) * 0.5, (p.y + b.y) * 0.5, '#72f3ff', 5);
+          vfx.spawnCombatPop(p.x + 14, p.y - 28, `GRAZE +${bonus}`, '#72f3ff', 0.85);
+          audio.playPickup(scoreSystem.state.chain);
+        }
+      }
+    }
+
+    // Tag one featured enemy per archetype during live play for clean readability
+    const taggedKinds = new Set();
+    for (const e of state.enemies) {
+      if (!taggedKinds.has(e.kind) && e.x > 200 && e.x < 1180) {
+        e.showTag = true;
+        taggedKinds.add(e.kind);
+      } else {
+        e.showTag = false;
       }
     }
 
@@ -400,8 +457,9 @@ export function bootHanabiStrike() {
       for (let i = state.enemies.length - 1; i >= 0; i--) {
         const e = state.enemies[i];
         if (Math.hypot(e.x - p.x, e.y - p.y) <= e.radius + p.radius - 4) {
+          const waveTag = `WAVE ${String(waveDirector.state.waveNumber).padStart(2, '0')}`;
           damageEnemy(i, 40, false);
-          handlePlayerDamage();
+          handlePlayerDamage(`COLLIDED WITH ${e.kind.toUpperCase()} (${waveTag})`, 'KEEP SPACE OR TRIGGER HANABI BURST');
           break;
         }
       }
@@ -429,7 +487,7 @@ export function bootHanabiStrike() {
       waveDirector.startWave(3);
       scoreSystem.resetRun(false);
       scoreSystem.state.score = 48920;
-      scoreSystem.state.hiScore = 72400;
+      scoreSystem.state.hiScore = 108400;
       scoreSystem.state.chain = 8;
       scoreSystem.state.maxChain = 8;
       scoreSystem.state.chainTimer = 3.2;
@@ -449,6 +507,7 @@ export function bootHanabiStrike() {
       // Emerald Paper-Dragon Serpent sweeping upper-right right into the shockwave
       const dragon = createEnemy('dragon', 762, 262, 3, rng);
       dragon.hitFlash = 0;
+      dragon.showTag = true;
       dragon.segments = [
         { x: 798, y: 245 },
         { x: 834, y: 266 },
@@ -463,10 +522,12 @@ export function bootHanabiStrike() {
       const oni1 = createEnemy('oni', 710, 466, 3, rng);
       oni1.hitFlash = 0;
       const oni2 = createEnemy('oni', 1055, 205, 3, rng);
+      oni2.showTag = true;
       const lantern1 = createEnemy('lantern', 895, 478, 3, rng);
       lantern1.chargeGlow = 0.82;
       const lantern2 = createEnemy('lantern', 1085, 392, 3, rng);
       lantern2.chargeGlow = 0.45;
+      lantern2.showTag = true;
       state.enemies.push(oni1, oni2, lantern1, lantern2);
 
       // Glowing spark bolts streaking toward the enemies
@@ -524,6 +585,8 @@ export function bootHanabiStrike() {
       vfx.triggerSpeedlines(468, 392, 0.72, '#ffd166');
       vfx.spawnPopup(722, 146, '+1,200 · ×8 CHAIN!', { color: '#ffd166', scale: 1.28, life: 1.0 });
       vfx.spawnPopup(468, 250, 'HANABI BURST!', { color: '#ff9f43', scale: 1.08, life: 1.0 });
+      vfx.spawnCombatPop(770, 418, 'CRIT -420', '#ffdd57', 0.96);
+      vfx.spawnCombatPop(432, 462, 'GRAZE +50', '#72f3ff', 0.88);
       vfx.screen.shakeX = 0;
       vfx.screen.shakeY = 0;
       vfx.screen.flashAlpha = 0.04;
@@ -535,7 +598,7 @@ export function bootHanabiStrike() {
       waveDirector.startWave(5);
       scoreSystem.resetRun(false);
       scoreSystem.state.score = 64380;
-      scoreSystem.state.hiScore = 72400;
+      scoreSystem.state.hiScore = 108400;
       scoreSystem.state.chain = 6;
       scoreSystem.state.maxChain = 8;
       scoreSystem.state.chainTimer = 3.0;
@@ -618,6 +681,8 @@ export function bootHanabiStrike() {
       vfx.spawnFireworkBloom(boss.x - 42, boss.y + 12, { palette: 'cyanGold', radius: 118, sparks: 34, petals: 16 });
       for (let step = 0; step < 6; step++) vfx.update(STEP, striker.player, null);
       vfx.spawnPopup(boss.x - 165, boss.y - 168, 'CORE BREAK · +2,400', { color: '#72f3ff', scale: 1.15, life: 1.0 });
+      vfx.spawnCombatPop(boss.x - 196, boss.y - 56, 'WEAK SPOT ×3', '#ffd166', 0.94);
+      vfx.spawnCombatPop(336, 396, 'GRAZE +50', '#72f3ff', 0.88);
       vfx.screen.shakeX = 0;
       vfx.screen.shakeY = 0;
       vfx.screen.flashAlpha = 0;
@@ -629,7 +694,7 @@ export function bootHanabiStrike() {
       waveDirector.startWave(7);
       scoreSystem.resetRun(false);
       scoreSystem.state.score = 84650;
-      scoreSystem.state.hiScore = 84650;
+      scoreSystem.state.hiScore = 108400;
       scoreSystem.state.chain = 12;
       scoreSystem.state.maxChain = 12;
       scoreSystem.state.chainTimer = 3.5;
@@ -648,11 +713,14 @@ export function bootHanabiStrike() {
       }
 
       // Late-wave Crimson Fever enemies: Kitsune Strikers, Lantern Bombers & Oni
-      const kit1 = createEnemy('kitsune', 1020, 210, 7, rng);
-      const kit2 = createEnemy('kitsune', 1095, 452, 7, rng);
-      const lant1 = createEnemy('lantern', 918, 352, 7, rng);
+      const kit1 = createEnemy('kitsune', 1020, 198, 7, rng);
+      kit1.showTag = true;
+      const kit2 = createEnemy('kitsune', 1095, 462, 7, rng);
+      const lant1 = createEnemy('lantern', 964, 342, 7, rng);
       lant1.chargeGlow = 0.78;
-      const oni1 = createEnemy('oni', 1130, 315, 7, rng);
+      lant1.showTag = true;
+      const oni1 = createEnemy('oni', 1142, 304, 7, rng);
+      oni1.showTag = true;
       state.enemies.push(kit1, kit2, lant1, oni1);
 
       // Blazing Fever 6-stream spark fan
@@ -723,6 +791,8 @@ export function bootHanabiStrike() {
       vfx.triggerSpeedlines(742, 350, 0.65, '#ff8c42');
       vfx.spawnPopup(748, 102, '+3,600 · ×12 FEVER!', { color: '#72f3ff', scale: 1.32, life: 1.0 });
       vfx.spawnPopup(842, 412, 'CHAIN OVERDRIVE!', { color: '#ffd166', scale: 1.08, life: 1.0 });
+      vfx.spawnCombatPop(604, 216, 'CRIT -540', '#ffdd57', 0.94);
+      vfx.spawnCombatPop(416, 458, 'GRAZE +50', '#72f3ff', 0.88);
       vfx.screen.shakeX = 0;
       vfx.screen.shakeY = 0;
       vfx.screen.flashAlpha = 0.05;
@@ -730,7 +800,7 @@ export function bootHanabiStrike() {
     }
 
     if (shotId === '04_game_over_final_score') {
-      // MANDATORY GAME OVER + FINAL SCORE: Floating cabinet card over glowing frozen battleground
+      // MANDATORY GAME OVER + FINAL SCORE: Enriched v2 Autopsy & Run Graph over glowing frozen battleground
       waveDirector.startWave(8);
       scoreSystem.resetRun(false);
       scoreSystem.state.score = 92480;
@@ -740,22 +810,28 @@ export function bootHanabiStrike() {
       scoreSystem.state.lives = 0;
       scoreSystem.state.credits = 2;
       scoreSystem.state.waveReached = 8;
+      scoreSystem.state.currentWave = 8;
+      scoreSystem.state.grazeCount = 34;
+      scoreSystem.state.bossesSlain = 1;
+      scoreSystem.state.kills = 148;
+      scoreSystem.state.waveScores = [4200, 6800, 9400, 11200, 18600, 12900, 16800, 12580];
+      scoreSystem.setCauseOfDeath('CLIPPED BY RAIJIN THUNDER ARC (WAVE 08)', 'DASH THROUGH CYAN GAPS');
       striker.player.alive = false;
       striker.player.burstCharge = 68;
       state.mode = 'gameover';
 
-      // Glowing frozen battleground visible across the left 52% of the viewport
-      const dragon = createEnemy('dragon', 432, 232, 8, rng);
+      // Glowing frozen battleground visible across the left ~48% of the viewport
+      const dragon = createEnemy('dragon', 382, 232, 8, rng);
       dragon.segments = [
-        { x: 468, y: 218 },
-        { x: 504, y: 240 },
-        { x: 536, y: 266 },
-        { x: 572, y: 278 },
-        { x: 608, y: 260 },
+        { x: 418, y: 218 },
+        { x: 454, y: 240 },
+        { x: 486, y: 266 },
+        { x: 522, y: 278 },
+        { x: 558, y: 260 },
       ];
       const lantern = createEnemy('lantern', 214, 466, 8, rng);
       lantern.chargeGlow = 0.72;
-      const oni = createEnemy('oni', 498, 438, 8, rng);
+      const oni = createEnemy('oni', 476, 438, 8, rng);
       state.enemies.push(dragon, lantern, oni);
 
       // Radiant lingering fireworks & wreck sparks on the moonlit battleground
@@ -783,8 +859,17 @@ export function bootHanabiStrike() {
     if (code === 'KeyA' || code === 'ArrowLeft') input.left = true;
     if (code === 'KeyD' || code === 'ArrowRight') input.right = true;
     if (code === 'KeyZ' || code === 'KeyJ') input.fire = true;
-    if (code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight') {
+    if (code === 'Space') {
       if (state.mode === 'playing') input.burstPressed = true;
+    }
+    if (code === 'ShiftLeft' || code === 'ShiftRight') {
+      if (state.mode === 'playing') input.dashPressed = true;
+    }
+    if (code === 'KeyP') {
+      if (state.mode === 'playing') state.paused = !state.paused;
+    }
+    if (code === 'KeyR') {
+      if (state.mode === 'playing' || state.mode === 'gameover') startNewRun(false);
     }
     if (code === 'KeyC') {
       if (state.mode === 'gameover') {

@@ -17,7 +17,7 @@ export function formatScore(value) {
 export function createScoreSystem() {
   const state = {
     score: 0,
-    hiScore: 72400,
+    hiScore: 108400,
     chain: 1,
     maxChain: 1,
     chainTimer: 0,
@@ -27,8 +27,13 @@ export function createScoreSystem() {
     maxLives: 4,
     credits: 2,
     waveReached: 1,
+    currentWave: 1,
     nextExtraLifeScore: 50000,
     kills: 0,
+    grazeCount: 0,
+    bossesSlain: 0,
+    waveScores: [0],
+    causeOfDeath: null,
     highScores: DEFAULT_HIGH_SCORES.map((row) => ({ ...row })),
   };
 
@@ -43,8 +48,21 @@ export function createScoreSystem() {
       state.credits = 2;
     }
     state.waveReached = 1;
+    state.currentWave = 1;
     state.nextExtraLifeScore = 50000;
     state.kills = 0;
+    state.grazeCount = 0;
+    state.bossesSlain = 0;
+    state.waveScores = [0];
+    state.causeOfDeath = null;
+  }
+
+  function recordWaveDelta(points) {
+    const idx = Math.max(0, state.currentWave - 1);
+    while (state.waveScores.length <= idx) {
+      state.waveScores.push(0);
+    }
+    state.waveScores[idx] += points;
   }
 
   function addScore(basePoints, incrementChain = false) {
@@ -60,6 +78,7 @@ export function createScoreSystem() {
     const feverBonus = state.feverActive ? 1.25 : 1;
     const awarded = Math.round(basePoints * state.chain * feverBonus);
     state.score += awarded;
+    recordWaveDelta(awarded);
     if (state.score > state.hiScore) {
       state.hiScore = state.score;
     }
@@ -73,6 +92,54 @@ export function createScoreSystem() {
       }
     }
     return { awarded, chain: state.chain, fever: state.feverActive, grantedLife };
+  }
+
+  function recordGraze(bonus = 50) {
+    state.grazeCount += 1;
+    state.score += bonus;
+    recordWaveDelta(bonus);
+    if (state.score > state.hiScore) {
+      state.hiScore = state.score;
+    }
+    if (state.chain > 1) {
+      state.chainTimer = Math.min(state.chainDuration, state.chainTimer + 0.3);
+    }
+    return bonus;
+  }
+
+  function recordBossKill() {
+    state.bossesSlain += 1;
+  }
+
+  function setCauseOfDeath(label, tip) {
+    state.causeOfDeath = { label, tip };
+  }
+
+  function getRank() {
+    if (state.score >= 105000) return 'S';
+    if (state.score >= 75000) return 'A';
+    if (state.score >= 45000) return 'B';
+    return 'C';
+  }
+
+  function getRunMedals() {
+    const medals = [];
+    if (state.maxChain >= 10) {
+      medals.push({ icon: '★', label: `×${state.maxChain} FEVER`, accent: '#ff8c42' });
+    } else {
+      medals.push({ icon: '★', label: `×${state.maxChain} CHAIN`, accent: '#ffd166' });
+    }
+    if (state.bossesSlain >= 1 || state.waveReached >= 6) {
+      medals.push({ icon: '⚡', label: 'RAIJIN SLAYER', accent: '#72f3ff' });
+    } else {
+      medals.push({ icon: '⚡', label: `WAVE ${String(state.waveReached).padStart(2, '0')} ACE`, accent: '#72f3ff' });
+    }
+    if (state.grazeCount >= 12) {
+      medals.push({ icon: '✦', label: 'GRAZE MASTER', accent: '#ffd166' });
+    } else {
+      medals.push({ icon: '✦', label: `${state.kills} KILLS`, accent: '#52e3a8' });
+    }
+    return medals;
   }
 
   function update(dt) {
@@ -110,7 +177,11 @@ export function createScoreSystem() {
   }
 
   function setWaveReached(waveNumber) {
+    state.currentWave = Math.max(1, waveNumber);
     state.waveReached = Math.max(state.waveReached, waveNumber);
+    while (state.waveScores.length < state.waveReached) {
+      state.waveScores.push(0);
+    }
   }
 
   function getLeaderboardRows() {
@@ -126,6 +197,11 @@ export function createScoreSystem() {
     state,
     resetRun,
     addScore,
+    recordGraze,
+    recordBossKill,
+    setCauseOfDeath,
+    getRank,
+    getRunMedals,
     update,
     loseLife,
     insertCredit,

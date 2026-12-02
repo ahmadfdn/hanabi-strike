@@ -26,6 +26,8 @@ export function createPlayerStriker() {
     burstCharge: 100,
     maxBurstCharge: 100,
     burstActiveTimer: 0,
+    dashTimer: 0,
+    dashCooldown: 0,
     beamActive: false,
     beamPower: 0,
     muzzleFlash: 0,
@@ -46,6 +48,8 @@ export function createPlayerStriker() {
     player.fireCooldown = 0;
     player.burstCharge = 100;
     player.burstActiveTimer = 0;
+    player.dashTimer = 0;
+    player.dashCooldown = 0;
     player.beamActive = false;
     player.beamPower = 0;
     player.muzzleFlash = 0;
@@ -69,6 +73,26 @@ export function createPlayerStriker() {
     return true;
   }
 
+  function triggerGrazeDash(input) {
+    if (!player.alive || player.dashCooldown > 0) return false;
+    let dx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    let dy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
+    if (dx === 0 && dy === 0) {
+      dx = Math.cos(player.aimAngle);
+      dy = Math.sin(player.aimAngle);
+    } else {
+      const mag = Math.hypot(dx, dy) || 1;
+      dx /= mag;
+      dy /= mag;
+    }
+    player.vx = dx * 860;
+    player.vy = dy * 860;
+    player.dashTimer = 0.2;
+    player.dashCooldown = 0.95;
+    player.invulnTimer = Math.max(player.invulnTimer, 0.24);
+    return true;
+  }
+
   function update(dt, input, playerBullets, scoreState, audio) {
     if (!player.alive) return;
 
@@ -76,6 +100,8 @@ export function createPlayerStriker() {
     player.invulnTimer = Math.max(0, player.invulnTimer - dt);
     player.fireCooldown = Math.max(0, player.fireCooldown - dt);
     player.burstActiveTimer = Math.max(0, player.burstActiveTimer - dt);
+    player.dashTimer = Math.max(0, player.dashTimer - dt);
+    player.dashCooldown = Math.max(0, player.dashCooldown - dt);
     player.muzzleFlash = Math.max(0, player.muzzleFlash - dt * 9);
 
     // Passive slow Hanabi recharge so players can always recover momentum
@@ -91,7 +117,7 @@ export function createPlayerStriker() {
     }
 
     const maxSpeed = scoreState.feverActive ? 495 : 450;
-    const accel = 18;
+    const accel = player.dashTimer > 0 ? 4.5 : 18;
     player.vx += (moveX * maxSpeed - player.vx) * Math.min(1, accel * dt);
     player.vy += (moveY * maxSpeed - player.vy) * Math.min(1, accel * dt);
 
@@ -194,6 +220,7 @@ export function createPlayerStriker() {
     addBurstCharge,
     canBurst,
     triggerBurst,
+    triggerGrazeDash,
     update,
   };
 }
