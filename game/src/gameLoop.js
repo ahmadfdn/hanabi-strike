@@ -147,10 +147,6 @@ export function bootHanabiStrike() {
     e.hp -= dmg;
     e.hitFlash = 1;
     vfx.spawnHitSparks(e.x, e.y, '#ffd166', fromBurst ? 10 : 5);
-    if (fromBurst || dmg >= 14) {
-      const displayDmg = Math.round(dmg * (fromBurst ? 4.4 : 18));
-      vfx.spawnCombatPop(e.x + 12, e.y - 24, fromBurst ? `CRIT -${displayDmg}` : `-${displayDmg}`, fromBurst ? '#ffdd57' : '#fff5e4', fromBurst ? 0.94 : 0.78);
-    }
 
     if (e.hp <= 0) {
       state.enemies.splice(index, 1);
@@ -199,9 +195,6 @@ export function bootHanabiStrike() {
     vfx.spawnHitSparks(hitX, hitY, isCoreHit ? '#72f3ff' : '#ffd166', isCoreHit ? 9 : 5);
     scoreSystem.addScore(isCoreHit ? 35 : 20, false);
     striker.addBurstCharge(1.2);
-    if (isCoreHit && state.frame % 14 === 0) {
-      vfx.spawnCombatPop(hitX - 18, hitY - 22, 'WEAK SPOT ×3', '#72f3ff', 0.92);
-    }
     audio.playHit(true);
 
     if (boss.hp <= 0) {
@@ -308,8 +301,7 @@ export function bootHanabiStrike() {
     if (input.dashPressed) {
       input.dashPressed = false;
       if (striker.triggerGrazeDash(input)) {
-        vfx.spawnHitSparks(striker.player.x, striker.player.y, '#72f3ff', 10);
-        vfx.spawnCombatPop(striker.player.x, striker.player.y - 26, 'GRAZE DASH', '#72f3ff', 0.84);
+        vfx.spawnHitSparks(striker.player.x, striker.player.y, '#72f3ff', 12);
         audio.playPickup(scoreSystem.state.chain + 2);
       }
     }
@@ -432,23 +424,11 @@ export function bootHanabiStrike() {
         }
         if (!b.grazed && dist <= hitDist + 28) {
           b.grazed = true;
-          const bonus = scoreSystem.recordGraze(50);
+          scoreSystem.recordGraze(50);
           striker.addBurstCharge(2.5);
-          vfx.spawnHitSparks((p.x + b.x) * 0.5, (p.y + b.y) * 0.5, '#72f3ff', 5);
-          vfx.spawnCombatPop(p.x + 14, p.y - 28, `GRAZE +${bonus}`, '#72f3ff', 0.85);
+          vfx.spawnHitSparks((p.x + b.x) * 0.5, (p.y + b.y) * 0.5, '#72f3ff', 6);
           audio.playPickup(scoreSystem.state.chain);
         }
-      }
-    }
-
-    // Tag one featured enemy per archetype during live play for clean readability
-    const taggedKinds = new Set();
-    for (const e of state.enemies) {
-      if (!taggedKinds.has(e.kind) && e.x > 200 && e.x < 1180) {
-        e.showTag = true;
-        taggedKinds.add(e.kind);
-      } else {
-        e.showTag = false;
       }
     }
 
@@ -469,6 +449,26 @@ export function bootHanabiStrike() {
       scoreSystem.addScore(orb.value, false);
       striker.addBurstCharge(orb.burstCharge);
       audio.playPickup(scoreSystem.state.chain);
+    });
+  }
+
+  function pushBolt(x, y, ang, color, damage = 12, speed = 950, trailSteps = 3, trailGap = 30) {
+    const trail = [];
+    for (let t = 0; t <= trailSteps; t++) {
+      trail.push({ x: x - Math.cos(ang) * (t * trailGap), y: y - Math.sin(ang) * (t * trailGap) });
+    }
+    state.playerBullets.push({
+      x,
+      y,
+      vx: Math.cos(ang) * speed,
+      vy: Math.sin(ang) * speed,
+      angle: ang,
+      damage,
+      radius: 7,
+      color,
+      core: '#fffdf2',
+      life: 1.0,
+      trail,
     });
   }
 
@@ -507,7 +507,6 @@ export function bootHanabiStrike() {
       // Emerald Paper-Dragon Serpent sweeping upper-right right into the shockwave
       const dragon = createEnemy('dragon', 762, 262, 3, rng);
       dragon.hitFlash = 0;
-      dragon.showTag = true;
       dragon.segments = [
         { x: 798, y: 245 },
         { x: 834, y: 266 },
@@ -522,38 +521,17 @@ export function bootHanabiStrike() {
       const oni1 = createEnemy('oni', 710, 466, 3, rng);
       oni1.hitFlash = 0;
       const oni2 = createEnemy('oni', 1055, 205, 3, rng);
-      oni2.showTag = true;
       const lantern1 = createEnemy('lantern', 895, 478, 3, rng);
       lantern1.chargeGlow = 0.82;
       const lantern2 = createEnemy('lantern', 1085, 392, 3, rng);
       lantern2.chargeGlow = 0.45;
-      lantern2.showTag = true;
       state.enemies.push(oni1, oni2, lantern1, lantern2);
 
-      // Glowing spark bolts streaking toward the enemies
-      const boltCoords = [
+      for (const [bx, by, ang] of [
         [540, 368, -0.16], [608, 352, -0.16], [664, 336, -0.16],
         [548, 398, 0.08], [622, 412, 0.12], [585, 315, -0.28],
-      ];
-      for (const [bx, by, ang] of boltCoords) {
-        state.playerBullets.push({
-          x: bx,
-          y: by,
-          vx: Math.cos(ang) * 940,
-          vy: Math.sin(ang) * 940,
-          angle: ang,
-          damage: 12,
-          radius: 7,
-          color: '#ffd166',
-          core: '#fffdf2',
-          life: 1.0,
-          trail: [
-            { x: bx, y: by },
-            { x: bx - Math.cos(ang) * 26, y: by - Math.sin(ang) * 26 },
-            { x: bx - Math.cos(ang) * 54, y: by - Math.sin(ang) * 54 },
-            { x: bx - Math.cos(ang) * 82, y: by - Math.sin(ang) * 82 },
-          ],
-        });
+      ]) {
+        pushBolt(bx, by, ang, '#ffd166', 12, 940, 3, 27);
       }
 
       // Enemy ember orbs outside shockwave perimeter
@@ -585,8 +563,6 @@ export function bootHanabiStrike() {
       vfx.triggerSpeedlines(468, 392, 0.72, '#ffd166');
       vfx.spawnPopup(722, 146, '+1,200 · ×8 CHAIN!', { color: '#ffd166', scale: 1.28, life: 1.0 });
       vfx.spawnPopup(468, 250, 'HANABI BURST!', { color: '#ff9f43', scale: 1.08, life: 1.0 });
-      vfx.spawnCombatPop(770, 418, 'CRIT -420', '#ffdd57', 0.96);
-      vfx.spawnCombatPop(432, 462, 'GRAZE +50', '#72f3ff', 0.88);
       vfx.screen.shakeX = 0;
       vfx.screen.shakeY = 0;
       vfx.screen.flashAlpha = 0.04;
@@ -649,31 +625,12 @@ export function bootHanabiStrike() {
       boss.telegraphTimer = 0.25;
       boss.telegraphAngles = [Math.PI - 0.36, Math.PI + 0.04, Math.PI + 0.4];
 
-      // Add crisp player volley alongside the blazing counter-beam
       const aim = striker.player.aimAngle;
       for (let k = 0; k < 5; k++) {
         const dist = 110 + k * 105;
         for (const spread of [-0.12, 0.12]) {
           const ang = aim + spread;
-          const bx = striker.player.x + Math.cos(ang) * dist;
-          const by = striker.player.y + Math.sin(ang) * dist;
-          state.playerBullets.push({
-            x: bx,
-            y: by,
-            vx: Math.cos(ang) * 950,
-            vy: Math.sin(ang) * 950,
-            angle: ang,
-            damage: 12,
-            radius: 7,
-            color: '#ffd166',
-            core: '#ffffff',
-            life: 1,
-            trail: [
-              { x: bx, y: by },
-              { x: bx - Math.cos(ang) * 32, y: by - Math.sin(ang) * 32 },
-              { x: bx - Math.cos(ang) * 62, y: by - Math.sin(ang) * 62 },
-            ],
-          });
+          pushBolt(striker.player.x + Math.cos(ang) * dist, striker.player.y + Math.sin(ang) * dist, ang, '#ffd166', 12, 950, 2, 31);
         }
       }
 
@@ -681,8 +638,6 @@ export function bootHanabiStrike() {
       vfx.spawnFireworkBloom(boss.x - 42, boss.y + 12, { palette: 'cyanGold', radius: 118, sparks: 34, petals: 16 });
       for (let step = 0; step < 6; step++) vfx.update(STEP, striker.player, null);
       vfx.spawnPopup(boss.x - 165, boss.y - 168, 'CORE BREAK · +2,400', { color: '#72f3ff', scale: 1.15, life: 1.0 });
-      vfx.spawnCombatPop(boss.x - 196, boss.y - 56, 'WEAK SPOT ×3', '#ffd166', 0.94);
-      vfx.spawnCombatPop(336, 396, 'GRAZE +50', '#72f3ff', 0.88);
       vfx.screen.shakeX = 0;
       vfx.screen.shakeY = 0;
       vfx.screen.flashAlpha = 0;
@@ -714,38 +669,17 @@ export function bootHanabiStrike() {
 
       // Late-wave Crimson Fever enemies: Kitsune Strikers, Lantern Bombers & Oni
       const kit1 = createEnemy('kitsune', 1020, 198, 7, rng);
-      kit1.showTag = true;
       const kit2 = createEnemy('kitsune', 1095, 462, 7, rng);
       const lant1 = createEnemy('lantern', 964, 342, 7, rng);
       lant1.chargeGlow = 0.78;
-      lant1.showTag = true;
       const oni1 = createEnemy('oni', 1142, 304, 7, rng);
-      oni1.showTag = true;
       state.enemies.push(kit1, kit2, lant1, oni1);
 
-      // Blazing Fever 6-stream spark fan
       for (const offset of [-0.24, -0.14, -0.05, 0.05, 0.14, 0.24]) {
         const ang = striker.player.aimAngle + offset;
+        const col = Math.abs(offset) > 0.16 ? '#5ef2e6' : '#ffd166';
         for (const dist of [85, 195]) {
-          const bx = striker.player.x + Math.cos(ang) * dist;
-          const by = striker.player.y + Math.sin(ang) * dist;
-          state.playerBullets.push({
-            x: bx,
-            y: by,
-            vx: Math.cos(ang) * 980,
-            vy: Math.sin(ang) * 980,
-            angle: ang,
-            damage: 15,
-            radius: 7,
-            color: Math.abs(offset) > 0.16 ? '#5ef2e6' : '#ffd166',
-            core: '#ffffff',
-            life: 1.0,
-            trail: [
-              { x: bx, y: by },
-              { x: bx - Math.cos(ang) * 34, y: by - Math.sin(ang) * 34 },
-              { x: bx - Math.cos(ang) * 68, y: by - Math.sin(ang) * 68 },
-            ],
-          });
+          pushBolt(striker.player.x + Math.cos(ang) * dist, striker.player.y + Math.sin(ang) * dist, ang, col, 15, 980, 2, 34);
         }
       }
 
@@ -791,8 +725,6 @@ export function bootHanabiStrike() {
       vfx.triggerSpeedlines(742, 350, 0.65, '#ff8c42');
       vfx.spawnPopup(748, 102, '+3,600 · ×12 FEVER!', { color: '#72f3ff', scale: 1.32, life: 1.0 });
       vfx.spawnPopup(842, 412, 'CHAIN OVERDRIVE!', { color: '#ffd166', scale: 1.08, life: 1.0 });
-      vfx.spawnCombatPop(604, 216, 'CRIT -540', '#ffdd57', 0.94);
-      vfx.spawnCombatPop(416, 458, 'GRAZE +50', '#72f3ff', 0.88);
       vfx.screen.shakeX = 0;
       vfx.screen.shakeY = 0;
       vfx.screen.flashAlpha = 0.05;

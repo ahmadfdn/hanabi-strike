@@ -249,32 +249,6 @@ function drawBottomLeftCorner(ctx, state) {
   ctx.restore();
 }
 
-function drawControlStrip(ctx, state) {
-  if (state.mode !== 'playing') return;
-  const x = 290;
-  const w = W - x - 18;
-  const h = 24;
-  const y = H - 40;
-  const seedTag = state.seedLabel || 'SEED 07';
-  const line = `WASD MOVE  ·  MOUSE AIM/FIRE  ·  SPACE HANABI BURST  ·  SHIFT GRAZE DASH  ·  P PAUSE  ·  R RESTART  ·  ${seedTag}`;
-
-  ctx.save();
-  ctx.fillStyle = 'rgba(12, 13, 30, 0.72)';
-  ctx.strokeStyle = 'rgba(255, 209, 102, 0.38)';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, 8);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.font = '700 11px "Trebuchet MS", "Segoe UI", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#e8d8f4';
-  ctx.fillText(line, x + w * 0.5, y + h * 0.5 + 0.5);
-  ctx.restore();
-}
-
 function drawPauseBanner(ctx) {
   ctx.save();
   ctx.fillStyle = 'rgba(12, 11, 28, 0.82)';
@@ -677,7 +651,6 @@ function drawGameOverCard(ctx, state) {
 export function drawArcadeHud(ctx, state) {
   drawTopBar(ctx, state);
   drawBottomLeftCorner(ctx, state);
-  drawControlStrip(ctx, state);
 
   if (state.mode === 'title') {
     drawTitleOverlay(ctx, state);

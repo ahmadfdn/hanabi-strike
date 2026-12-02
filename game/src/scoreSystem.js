@@ -10,8 +10,7 @@ const DEFAULT_HIGH_SCORES = [
 
 export function formatScore(value) {
   const clamped = Math.max(0, Math.floor(value));
-  const raw = String(clamped).padStart(6, '0');
-  return raw.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return clamped.toLocaleString('en-US');
 }
 
 export function createScoreSystem() {
