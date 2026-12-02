@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HANABI STRIKE — Ukiyo-e Night Festival Arcade</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink-bg: #090c1d;
+      --gold-line: rgba(255, 209, 102, 0.35);
+    }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 40%, #1b173a 0%, var(--ink-bg) 78%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+    }
+    #stage-frame {
+      position: relative;
+      width: min(100vw, calc(100vh * 16 / 9));
+      height: min(100vh, calc(100vw * 9 / 16));
+      max-width: 100vw;
+      max-height: 100vh;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.72), 0 0 0 1px var(--gold-line);
+      background: #0c122e;
+      overflow: hidden;
+    }
+    canvas#hanabi-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      image-rendering: auto;
+    }
+  </style>
+</head>
+<body>
+  <main id="stage-frame" aria-label="HANABI STRIKE Arcade Viewport">
+    <canvas id="hanabi-canvas" width="1280" height="720"></canvas>
+  </main>
+  <script type="module" src="./src/gameLoop.js"></script>
+</body>
+</html>

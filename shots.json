@@ -1,0 +1,26 @@
+{
+  "width": 1280,
+  "height": 720,
+  "shots": [
+    {
+      "id": "01_hanabi_chain_action",
+      "file": "screenshots/01_hanabi_chain_action.jpg",
+      "label": "Hero Shot — Wave 03 Lantern Swarm Hanabi Burst & x8 Chain"
+    },
+    {
+      "id": "02_wave_boss_showdown",
+      "file": "screenshots/02_wave_boss_showdown.jpg",
+      "label": "Wave 05 Boss Showdown — Raijin Thunder-Drum & Spiral Curtain"
+    },
+    {
+      "id": "03_fever_overdrive_wave",
+      "file": "screenshots/03_fever_overdrive_wave.jpg",
+      "label": "Wave 07 Crimson Fever — Dual Firework Clear & Magnet Pickups"
+    },
+    {
+      "id": "04_game_over_final_score",
+      "file": "screenshots/04_game_over_final_score.jpg",
+      "label": "Game Over Cabinet Card — Final Score, Wave Reached & High Scores"
+    }
+  ]
+}
